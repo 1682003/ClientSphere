@@ -1,3 +1,4 @@
+﻿import dashboardRouter from "./routes/dashboard";
 import activitiesRouter from "./routes/activities";
 import salesRouter from "./routes/sales";
 import companiesRouter from "./routes/companies";
@@ -29,6 +30,7 @@ app.use(requestIdMiddleware);
 app.use("/health", healthRouter);
 app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/organization", organizationRouter);
+app.use("/api/v1", dashboardRouter);
 app.use("/api/v1/leads", leadsRouter);
 app.use("/api/v1/contacts", contactsRouter);
 app.use("/api/v1/companies", companiesRouter);
@@ -49,3 +51,4 @@ app.use((_req, res) => {
 app.use(errorHandler);
 
 export default app;
+
