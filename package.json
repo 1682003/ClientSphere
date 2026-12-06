@@ -1,0 +1,20 @@
+{
+  "name": "clientsphere",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace @clientsphere/web\" \"npm run dev --workspace @clientsphere/api\"",
+    "dev:web": "npm run dev --workspace @clientsphere/web",
+    "dev:api": "npm run dev --workspace @clientsphere/api",
+    "build": "npm run build --workspace @clientsphere/web && npm run build --workspace @clientsphere/api",
+    "lint": "npm run lint --workspace @clientsphere/web && npm run lint --workspace @clientsphere/api"
+  },
+  "devDependencies": {
+    "concurrently": "latest"
+  }
+}
