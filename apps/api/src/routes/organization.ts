@@ -33,6 +33,16 @@ const updateUserSchema = z.object({
   { message: "At least one field must be provided." }
 );
 
+const auditFilterSchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  action: z.enum(["CREATE", "UPDATE", "DELETE", "VIEW", "ASSIGN", "LOGIN", "EXPORT"]).optional(),
+  entityType: z.string().trim().min(1).max(100).optional(),
+  entityId: z.string().uuid().optional(),
+  userId: z.string().uuid().optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+});
 const paginationSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(25),
@@ -352,29 +362,49 @@ router.patch(
   }
 );
 
-// Organization-scoped audit history.
+// Organization-scoped, filterable audit history.
 router.get(
   "/audit",
   requireAuth,
   requireRoles("CRM_ADMIN"),
   async (req, res) => {
-    const parsed = paginationSchema.safeParse(req.query);
+    const parsed = auditFilterSchema.safeParse(req.query);
 
     if (!parsed.success) {
-      res.status(400).json({
+      return res.status(400).json({
         error: {
           code: "VALIDATION_ERROR",
           details: parsed.error.flatten(),
         },
       });
-      return;
     }
 
     const auth = authContext(res);
-    const { page, limit } = parsed.data;
+    const { page, limit, action, entityType, entityId, userId, from, to } = parsed.data;
 
-    const where = {
+    if (from && to && new Date(from) > new Date(to)) {
+      return res.status(400).json({
+        error: {
+          code: "INVALID_DATE_RANGE",
+          message: "The from date must be earlier than or equal to the to date.",
+        },
+      });
+    }
+
+    const where: Prisma.AuditLogWhereInput = {
       organizationId: auth.organizationId,
+      ...(action ? { action } : {}),
+      ...(entityType ? { entityType } : {}),
+      ...(entityId ? { entityId } : {}),
+      ...(userId ? { userId } : {}),
+      ...(from || to
+        ? {
+            createdAt: {
+              ...(from ? { gte: new Date(from) } : {}),
+              ...(to ? { lte: new Date(to) } : {}),
+            },
+          }
+        : {}),
     };
 
     const [logs, total] = await prisma.$transaction([
@@ -382,11 +412,7 @@ router.get(
         where,
         include: {
           user: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
+            select: { id: true, name: true, email: true },
           },
         },
         orderBy: { createdAt: "desc" },
@@ -396,8 +422,9 @@ router.get(
       prisma.auditLog.count({ where }),
     ]);
 
-    res.json({
+    return res.json({
       logs,
+      filters: { action, entityType, entityId, userId, from, to },
       pagination: {
         page,
         limit,
@@ -405,7 +432,6 @@ router.get(
         totalPages: Math.ceil(total / limit),
       },
     });
-  }
+  },
 );
-
 export default router;

@@ -1,4 +1,4 @@
-﻿import { Router, type Request, type Response } from "express";
+import { Router, type Request, type Response } from "express";
 import {
   Prisma,
   OpportunityStatus,
@@ -793,6 +793,208 @@ router.patch(
     });
 
     return res.json({ message: "Opportunity updated.", opportunity: updated });
+  },
+);
+
+
+// ==========================================
+// OPPORTUNITY TEAM MEMBERSHIP
+// ==========================================
+
+// List opportunity team members.
+router.get(
+  "/opportunities/:opportunityId/team",
+  requireAuth,
+  requireRoles(...readRoles),
+  async (req: Request, res: Response) => {
+    const a = auth(res);
+    const id = String(req.params.opportunityId);
+
+    if (!uuid.safeParse(id).success) {
+      return fail(res, 400, "INVALID_ID", "Invalid opportunity ID.");
+    }
+
+    const opportunity = await prisma.opportunity.findFirst({
+      where: {
+        id,
+        organizationId: a.organizationId,
+        ...opportunityVisibility(a),
+      },
+      include: {
+        teamMembers: {
+          include: {
+            user: {
+              select: { id: true, name: true, email: true, role: true, isActive: true },
+            },
+          },
+          orderBy: { createdAt: "asc" },
+        },
+      },
+    });
+
+    if (!opportunity) {
+      return fail(res, 404, "NOT_FOUND", "Opportunity not found.");
+    }
+
+    return res.json({
+      opportunityId: id,
+      teamMembers: opportunity.teamMembers,
+    });
+  },
+);
+
+// Add opportunity team member.
+router.post(
+  "/opportunities/:opportunityId/team",
+  requireAuth,
+  requireRoles(...writeRoles),
+  async (req: Request, res: Response) => {
+    const a = auth(res);
+    const id = String(req.params.opportunityId);
+
+    if (!uuid.safeParse(id).success) {
+      return fail(res, 400, "INVALID_ID", "Invalid opportunity ID.");
+    }
+
+    const parsed = z.object({
+      userId: uuid,
+      role: z.string().trim().min(2).max(50).default("CONTRIBUTOR"),
+    }).safeParse(req.body);
+
+    if (!parsed.success) {
+      return fail(res, 400, "VALIDATION_ERROR", "Provide a valid user ID and team role.");
+    }
+
+    const { userId, role } = parsed.data;
+
+    if (a.role === "SALES_REP" && userId !== a.userId) {
+      return fail(res, 403, "FORBIDDEN", "Sales representatives can only assign themselves.");
+    }
+
+    const opportunity = await prisma.opportunity.findFirst({
+      where: {
+        id,
+        organizationId: a.organizationId,
+        ...opportunityVisibility(a),
+      },
+      select: { id: true },
+    });
+
+    if (!opportunity) {
+      return fail(res, 404, "NOT_FOUND", "Opportunity not found.");
+    }
+
+    const valid = await validTeamMembers([{ userId, role }], a);
+
+    if (!valid) {
+      return fail(res, 400, "INVALID_TEAM_MEMBER", "User must be active and belong to this organization.");
+    }
+
+    const existing = await prisma.opportunityTeamMember.findUnique({
+      where: {
+        opportunityId_userId: { opportunityId: id, userId },
+      },
+    });
+
+    if (existing) {
+      return fail(res, 409, "ALREADY_ASSIGNED", "User is already assigned to this opportunity.");
+    }
+
+    try {
+      const member = await prisma.$transaction(async (tx) => {
+        const created = await tx.opportunityTeamMember.create({
+          data: {
+            opportunityId: id,
+            userId,
+            role,
+          },
+          include: {
+            user: {
+              select: { id: true, name: true, email: true, role: true },
+            },
+          },
+        });
+
+        await writeAudit(tx, a, "ASSIGN", "Opportunity", id, {
+          operation: "TEAM_MEMBER_ADDED",
+          userId,
+          role,
+        });
+
+        return created;
+      });
+
+      return res.status(201).json({
+        message: "Opportunity team member added.",
+        member,
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        return fail(res, 409, "ALREADY_ASSIGNED", "User is already assigned.");
+      }
+
+      throw error;
+    }
+  },
+);
+
+// Remove opportunity team member.
+router.delete(
+  "/opportunities/:opportunityId/team/:userId",
+  requireAuth,
+  requireRoles(...writeRoles),
+  async (req: Request, res: Response) => {
+    const a = auth(res);
+    const id = String(req.params.opportunityId);
+    const userId = String(req.params.userId);
+
+    if (!uuid.safeParse(id).success || !uuid.safeParse(userId).success) {
+      return fail(res, 400, "INVALID_ID", "Invalid opportunity or user ID.");
+    }
+
+    if (a.role === "SALES_REP" && userId !== a.userId) {
+      return fail(res, 403, "FORBIDDEN", "Sales representatives can only remove their own assignment.");
+    }
+
+    const opportunity = await prisma.opportunity.findFirst({
+      where: {
+        id,
+        organizationId: a.organizationId,
+        ...opportunityVisibility(a),
+      },
+      select: { id: true },
+    });
+
+    if (!opportunity) {
+      return fail(res, 404, "NOT_FOUND", "Opportunity not found.");
+    }
+
+    const existing = await prisma.opportunityTeamMember.findUnique({
+      where: {
+        opportunityId_userId: { opportunityId: id, userId },
+      },
+    });
+
+    if (!existing) {
+      return fail(res, 404, "TEAM_MEMBER_NOT_FOUND", "Team member assignment not found.");
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.opportunityTeamMember.delete({
+        where: { opportunityId_userId: { opportunityId: id, userId } },
+      });
+
+      await writeAudit(tx, a, "ASSIGN", "Opportunity", id, {
+        operation: "TEAM_MEMBER_REMOVED",
+        userId,
+        previousRole: existing.role,
+      });
+    });
+
+    return res.json({ message: "Opportunity team member removed." });
   },
 );
 
