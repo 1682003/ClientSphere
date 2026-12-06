@@ -3,6 +3,7 @@ import cors from "cors";
 import helmet from "helmet";
 import healthRouter from "./routes/health";
 import authRouter from "./routes/auth";
+import organizationRouter from "./routes/organization";
 import { requestIdMiddleware } from "./middleware/request-id";
 import { errorHandler } from "./middleware/error-handler";
 
@@ -22,6 +23,7 @@ app.use(requestIdMiddleware);
 
 app.use("/health", healthRouter);
 app.use("/api/v1/auth", authRouter);
+app.use("/api/v1/organization", organizationRouter);
 
 app.use((_req, res) => {
   res.status(404).json({
