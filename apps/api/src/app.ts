@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import healthRouter from "./routes/health";
+import authRouter from "./routes/auth";
 import { requestIdMiddleware } from "./middleware/request-id";
 import { errorHandler } from "./middleware/error-handler";
 
@@ -20,6 +21,7 @@ app.use(express.json({ limit: "2mb" }));
 app.use(requestIdMiddleware);
 
 app.use("/health", healthRouter);
+app.use("/api/v1/auth", authRouter);
 
 app.use((_req, res) => {
   res.status(404).json({
