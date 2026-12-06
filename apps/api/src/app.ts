@@ -1,4 +1,5 @@
-﻿import contactsRouter from "./routes/contacts";
+﻿import companiesRouter from "./routes/companies";
+import contactsRouter from "./routes/contacts";
 import leadsRouter from './routes/leads';
 import express from "express";
 import cors from "cors";
@@ -28,6 +29,7 @@ app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/organization", organizationRouter);
 app.use("/api/v1/leads", leadsRouter);
 app.use("/api/v1/contacts", contactsRouter);
+app.use("/api/v1/companies", companiesRouter);
 
 app.use((_req, res) => {
   res.status(404).json({
@@ -42,6 +44,7 @@ app.use((_req, res) => {
 app.use(errorHandler);
 
 export default app;
+
 
 
 
