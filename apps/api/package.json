@@ -1,25 +1,31 @@
 {
-  "name": "@clientsphere/api",
-  "version": "1.0.0",
-  "private": true,
-  "scripts": {
-    "dev": "tsx watch src/server.ts",
-    "build": "tsc",
-    "start": "node dist/server.js",
-    "lint": "tsc --noEmit"
-  },
-  "dependencies": {
-    "cors": "latest",
-    "dotenv": "latest",
-    "express": "latest",
-    "helmet": "latest",
-    "zod": "latest"
-  },
-  "devDependencies": {
-    "@types/cors": "latest",
-    "@types/express": "latest",
-    "@types/node": "latest",
-    "tsx": "latest",
-    "typescript": "latest"
-  }
+    "name":  "@clientsphere/api",
+    "version":  "1.0.0",
+    "private":  true,
+    "scripts":  {
+                    "dev":  "tsx watch src/server.ts",
+                    "build":  "tsc",
+                    "start":  "node dist/server.js",
+                    "lint":  "tsc --noEmit",
+                    "db:generate":  "prisma generate",
+                    "db:validate":  "prisma validate",
+                    "db:migrate":  "prisma migrate dev",
+                    "db:studio":  "prisma studio"
+                },
+    "dependencies":  {
+                         "@prisma/client":  "^6.19.0",
+                         "cors":  "latest",
+                         "dotenv":  "latest",
+                         "express":  "latest",
+                         "helmet":  "latest",
+                         "zod":  "latest"
+                     },
+    "devDependencies":  {
+                            "@types/cors":  "latest",
+                            "@types/express":  "latest",
+                            "@types/node":  "latest",
+                            "prisma":  "^6.19.0",
+                            "tsx":  "latest",
+                            "typescript":  "latest"
+                        }
 }
