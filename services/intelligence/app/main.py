@@ -1,4 +1,4 @@
-﻿from fastapi import FastAPI
+from fastapi import FastAPI
 
 app = FastAPI(
     title="ClientSphere Intelligence",
@@ -9,3 +9,7 @@ app = FastAPI(
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "clientsphere-intelligence"}
+
+
+from app.lead_processing import router as lead_processing_router
+app.include_router(lead_processing_router)
