@@ -1,3 +1,4 @@
+import activitiesRouter from "./routes/activities";
 import salesRouter from "./routes/sales";
 import companiesRouter from "./routes/companies";
 import contactsRouter from "./routes/contacts";
@@ -32,6 +33,7 @@ app.use("/api/v1/leads", leadsRouter);
 app.use("/api/v1/contacts", contactsRouter);
 app.use("/api/v1/companies", companiesRouter);
 app.use("/api/v1", salesRouter);
+app.use("/api/v1", activitiesRouter);
 
 
 app.use((_req, res) => {
