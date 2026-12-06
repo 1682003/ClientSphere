@@ -2,11 +2,16 @@
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "ClientSphere | Enterprise CRM",
-  description: "Enterprise customer relationship and sales management platform"
+  title: "ClientSphere | CRM Platform",
+  description:
+    "Enterprise CRM, sales pipeline management and workflow automation.",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
   return (
     <html lang="en">
       <body>{children}</body>
