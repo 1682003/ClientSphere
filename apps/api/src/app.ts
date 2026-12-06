@@ -1,0 +1,36 @@
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import healthRouter from "./routes/health";
+import { requestIdMiddleware } from "./middleware/request-id";
+import { errorHandler } from "./middleware/error-handler";
+
+const app = express();
+
+app.use(helmet());
+
+app.use(
+  cors({
+    origin: process.env.WEB_ORIGIN || "http://localhost:3201",
+    credentials: true,
+  })
+);
+
+app.use(express.json({ limit: "2mb" }));
+app.use(requestIdMiddleware);
+
+app.use("/health", healthRouter);
+
+app.use((_req, res) => {
+  res.status(404).json({
+    error: {
+      code: "NOT_FOUND",
+      message: "The requested endpoint does not exist.",
+      requestId: res.locals.requestId,
+    },
+  });
+});
+
+app.use(errorHandler);
+
+export default app;
