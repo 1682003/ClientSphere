@@ -20,3 +20,12 @@ Enterprise CRM, sales pipeline and workflow automation platform.
 - Intelligence: 28000
 
 Use synthetic data and sandbox integrations during development.
+
+## Communications Sandbox
+
+ClientSphere includes sandbox communication records for email, calendar events, and calls.
+These records are stored in the CRM. No real emails, calls, or external calendar synchronization
+are performed.
+
+API documentation: `docs/api/communications.md`
+Postman collection: `docs/postman/ClientSphere.postman_collection.json`

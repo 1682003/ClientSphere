@@ -1,0 +1,73 @@
+﻿{
+  "info": {
+    "name": "ClientSphere API",
+    "description": "ClientSphere CRM API collection",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4201/api/v1" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Communications",
+      "item": [
+        {
+          "name": "List Communications",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": "{{baseUrl}}/communications"
+          }
+        },
+        {
+          "name": "Create Email",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"EMAIL\",\n  \"direction\": \"OUTBOUND\",\n  \"subject\": \"Follow-up email\",\n  \"recipient\": \"customer@example.com\",\n  \"description\": \"Sandbox email record\"\n}"
+            },
+            "url": "{{baseUrl}}/communications"
+          }
+        },
+        {
+          "name": "Create Calendar Event",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"CALENDAR\",\n  \"direction\": \"OUTBOUND\",\n  \"subject\": \"Customer meeting\",\n  \"scheduledAt\": \"2026-12-08T10:00:00.000Z\",\n  \"description\": \"Sandbox calendar event\"\n}"
+            },
+            "url": "{{baseUrl}}/communications"
+          }
+        },
+        {
+          "name": "Create Call Record",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"CALL\",\n  \"direction\": \"OUTBOUND\",\n  \"phoneNumber\": \"+911234567890\",\n  \"durationMinutes\": 5,\n  \"outcome\": \"CONNECTED\",\n  \"description\": \"Sandbox call record\"\n}"
+            },
+            "url": "{{baseUrl}}/communications"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -90,6 +90,7 @@ model Organization {
   workflowExecutions WorkflowExecution[]
   webhookEndpoints WebhookEndpoint[]
   webhookDeliveries WebhookDelivery[]
+    communicationRecords CommunicationRecord[]
 }
 
 model User {
@@ -116,6 +117,7 @@ model User {
   auditLogs      AuditLog[]
   createdImportBatches ImportBatch[] @relation("ImportBatchCreator")
   createdWorkflows Workflow[]
+    communicationRecords CommunicationRecord[]
 
   @@unique([organizationId, email])
   @@index([organizationId, role])
@@ -478,4 +480,31 @@ model WebhookDelivery {
 
   @@index([organizationId, createdAt])
   @@index([endpointId, status])
+}
+
+model CommunicationRecord {
+  id              String       @id @default(uuid()) @db.Uuid
+  organizationId  String       @db.Uuid
+  userId          String?      @db.Uuid
+  kind            String
+  direction       String       @default("OUTBOUND")
+  status          String       @default("LOGGED")
+  subject         String
+  description     String?
+  recipient       String?
+  phoneNumber     String?
+  scheduledAt     DateTime?
+  occurredAt      DateTime     @default(now())
+  durationMinutes Int?
+  outcome         String?
+  metadata        Json?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, kind, occurredAt])
+  @@index([organizationId, scheduledAt])
+  @@index([userId, occurredAt])
 }
