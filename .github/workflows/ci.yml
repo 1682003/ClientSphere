@@ -28,7 +28,7 @@ jobs:
 
     env:
       DATABASE_URL: postgresql://clientsphere:clientsphere_test@localhost:5432/clientsphere_test
-      JWT_SECRET: clientsphere_ci_test_secret_minimum_32_characters
+      AUTH_JWT_SECRET: clientsphere_ci_test_secret_minimum_64_characters_for_github_actions
       NODE_ENV: test
 
     steps:
