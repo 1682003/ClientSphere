@@ -112,17 +112,99 @@ router.post(
       ),
     ];
 
-    const existingLeads = normalizedEmails.length
-      ? await prisma.lead.findMany({
-          where: {
-            organizationId: auth.organizationId,
-            OR: normalizedEmails.map((email) => ({
-              email: { equals: email, mode: "insensitive" as const },
-            })),
-          },
-          select: { id: true, email: true },
-        })
-      : [];
+    const existingLeads = await prisma.lead.findMany({
+      where: { organizationId: auth.organizationId },
+      take: 10000,
+      select: {
+        id: true,
+        email: true,
+        phone: true,
+        firstName: true,
+        lastName: true,
+        companyName: true,
+      },
+    });
+
+    const intelligenceUrl = (
+      process.env.INTELLIGENCE_SERVICE_URL || "http://127.0.0.1:28000"
+    ).replace(/\/$/, "");
+
+    let intelligenceResults: Array<{
+      valid: boolean;
+      errors: string[];
+      duplicate: boolean;
+      duplicateCandidates: Array<{
+        id?: string;
+        email?: string;
+        name?: string;
+        reasons?: string[];
+      }>;
+      score: number;
+      scoreReasons: string[];
+      priority: string;
+      lead: {
+        firstName: string;
+        lastName: string;
+        email: string;
+        phone: string;
+        companyName: string;
+        source: string;
+      };
+    }>;
+
+    try {
+      const intelligenceResponse = await fetch(
+        `${intelligenceUrl}/api/v1/leads/process`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            rows: parsed.data.rows,
+            existing_leads: existingLeads,
+          }),
+          signal: AbortSignal.timeout(15000),
+        }
+      );
+
+      if (!intelligenceResponse.ok) {
+        console.error(
+          "Lead intelligence service returned:",
+          intelligenceResponse.status
+        );
+        return fail(
+          res,
+          503,
+          "INTELLIGENCE_SERVICE_ERROR",
+          "Lead processing service is temporarily unavailable."
+        );
+      }
+
+      const intelligenceData = await intelligenceResponse.json() as {
+        results?: typeof intelligenceResults;
+      };
+
+      if (
+        !Array.isArray(intelligenceData.results) ||
+        intelligenceData.results.length !== parsed.data.rows.length
+      ) {
+        return fail(
+          res,
+          502,
+          "INVALID_INTELLIGENCE_RESPONSE",
+          "Lead processing service returned an invalid response."
+        );
+      }
+
+      intelligenceResults = intelligenceData.results;
+    } catch (error) {
+      console.error("Lead intelligence request failed:", error);
+      return fail(
+        res,
+        503,
+        "INTELLIGENCE_SERVICE_UNAVAILABLE",
+        "Lead processing service could not be reached."
+      );
+    }
 
     const existingEmailMap = new Map(
       existingLeads
@@ -160,18 +242,32 @@ router.post(
       errors?: Prisma.InputJsonValue;
       duplicateCandidates?: Prisma.InputJsonValue;
       leadData?: z.infer<typeof leadSchema>;
+      score?: number;
     }> = [];
 
     for (const row of prepared) {
-      if (!row.result.success) {
+      const intelligence = intelligenceResults[row.rowNumber - 1];
+
+      if (!row.result.success || !intelligence.valid) {
+        const validationErrors = [
+          ...(!row.result.success
+            ? row.result.error.issues.map((issue) => ({
+                field: issue.path.join("."),
+                message: issue.message,
+              }))
+            : []),
+          ...intelligence.errors.map((message) => ({
+            field: "lead",
+            message,
+          })),
+        ];
+
         outcomes.push({
           rowNumber: row.rowNumber,
           rawData: jsonValue(row.raw),
+          normalizedData: jsonValue(intelligence.lead),
           status: "INVALID",
-          errors: jsonValue(row.result.error.issues.map((issue) => ({
-            field: issue.path.join("."),
-            message: issue.message,
-          }))),
+          errors: jsonValue(validationErrors),
         });
         continue;
       }
@@ -203,15 +299,24 @@ router.post(
 
       const email = data.email?.trim().toLowerCase();
 
-      if (email && (existingEmailMap.has(email) || seenEmails.has(email))) {
-        const duplicateId = existingEmailMap.get(email);
+      if (
+        intelligence.duplicate ||
+        (email && (existingEmailMap.has(email) || seenEmails.has(email)))
+      ) {
+        const duplicateId = existingEmailMap.get(email ?? "");
 
         outcomes.push({
           rowNumber: row.rowNumber,
           rawData: jsonValue(row.raw),
-          normalizedData: jsonValue(data),
+          normalizedData: jsonValue(intelligence.lead),
           status: "DUPLICATE",
-          duplicateCandidates: jsonValue(duplicateId ? [{ leadId: duplicateId, email }] : [{ email, reason: "Duplicate within this import batch" }]),
+          duplicateCandidates: jsonValue(
+            intelligence.duplicateCandidates.length
+              ? intelligence.duplicateCandidates
+              : duplicateId
+                ? [{ leadId: duplicateId, email }]
+                : [{ email, reason: "Duplicate within this import batch" }]
+          ),
         });
         continue;
       }
@@ -224,6 +329,7 @@ router.post(
         normalizedData: jsonValue(data),
         status: "READY",
         leadData: data,
+        score: intelligence.score,
       });
     }
 
@@ -260,7 +366,7 @@ router.post(
               companyName: data.companyName || null,
               source: data.source || null,
               status: (data.status ?? "NEW") as LeadStatus,
-              score: data.score ?? 0,
+              score: outcome.score ?? data.score ?? 0,
             },
             select: { id: true },
           });
