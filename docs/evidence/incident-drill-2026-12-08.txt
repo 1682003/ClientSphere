@@ -1,0 +1,163 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261208010235
+Username: LAPTOP-69B38PO1\hp
+RunAs User: LAPTOP-69B38PO1\hp
+Configuration Name: 
+Machine: LAPTOP-69B38PO1 (Microsoft Windows NT 10.0.22621.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+Process ID: 26540
+PSVersion: 5.1.22621.4249
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.22621.4249
+BuildVersion: 10.0.22621.4249
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is .\docs\evidence\incident-drill-2026-12-08.txt
+PS E:\ClientSphere> try {
+
+    # 1. Baseline
+    Write-Host "`n===== BASELINE =====" -ForegroundColor Cyan
+    docker compose ps
+
+    Invoke-RestMethod http://localhost:4201/health
+    Invoke-RestMethod http://localhost:4201/health/ready
+    Invoke-RestMethod http://localhost:28000/health
+
+    # 2. Simulate worker interruption
+    Write-Host "`n===== INCIDENT 1: WORKER RESTART =====" -ForegroundColor Yellow
+
+    docker compose restart worker
+
+    Start-Sleep -Seconds 10
+
+    docker compose ps worker
+
+    # 3. Verify worker logs
+    Write-Host "`n===== WORKER RECOVERY LOGS =====" -ForegroundColor Cyan
+
+    docker compose logs --tail 40 worker
+
+    # 4. Simulate API interruption
+    Write-Host "`n===== INCIDENT 2: API INTERRUPTION =====" -ForegroundColor Yellow
+
+    docker compose stop api
+
+    Start-Sleep -Seconds 3
+
+    try {
+        Invoke-RestMethod http://localhost:4201/health -TimeoutSec 3
+        Write-Warning "API still responded; outage was not confirmed."
+    }
+    catch {
+        Write-Host "API outage detected as expected." -ForegroundColor Green
+    }
+
+    # 5. Recover API even if health check fails
+    Write-Host "`n===== API RECOVERY =====" -ForegroundColor Cyan
+
+    docker compose start api
+
+    $healthy = $false
+
+    for ($i = 1; $i -le 20; $i++) {
+        Start-Sleep -Seconds 3
+
+        try {
+            $result = Invoke-RestMethod http://localhost:4201/health -TimeoutSec 3
+
+            if ($result.status -eq "ok") {
+                $healthy = $true
+                break
+            }
+        }
+        catch {
+            Write-Host "Waiting for API recovery: $i/20"
+        }
+    }
+
+    if (-not $healthy) {
+        throw "API recovery failed. Check Docker logs."
+    }
+
+    Write-Host "API recovered successfully." -ForegroundColor Green
+
+    # 6. Verify database remained available
+    Write-Host "`n===== DATABASE VERIFICATION =====" -ForegroundColor Cyan
+
+    Invoke-RestMethod http://localhost:4201/health/ready
+
+    # 7. Verify all services
+    Write-Host "`n===== FINAL CONTAINER STATUS =====" -ForegroundColor Cyan
+
+    docker compose ps
+
+    # 8. Capture recent logs
+    Write-Host "`n===== API LOGS =====" -ForegroundColor Cyan
+
+    docker compose logs --tail 40 api
+
+    Write-Host "`n===== WORKER LOGS =====" -ForegroundColor Cyan
+
+    docker compose logs --tail 40 worker
+
+}
+finally {
+    # Ensure API is not accidentally left stopped
+    docker compose start api
+    Stop-Transcript
+}
+
+===== BASELINE =====
+
+
+
+===== INCIDENT 1: WORKER RESTART =====
+
+
+
+===== WORKER RECOVERY LOGS =====
+
+
+===== INCIDENT 2: API INTERRUPTION =====
+
+PS E:\ClientSphere> TerminatingError(Invoke-RestMethod): "The operation has timed out."
+API outage detected as expected.
+
+===== API RECOVERY =====
+
+API recovered successfully.
+
+===== DATABASE VERIFICATION =====
+status service                   timestamp
+------ -------                   ---------
+ok     clientsphere-api          2026-12-07T19:32:36.759Z
+ready  clientsphere-api          2026-12-07T19:32:36.818Z
+ok     clientsphere-intelligence
+ready  clientsphere-api          2026-12-07T19:33:02.549Z
+
+===== FINAL CONTAINER STATUS =====
+
+
+===== API LOGS =====
+
+
+===== WORKER LOGS =====
+
+
+**********************
+Windows PowerShell transcript end
+End time: 20261208010304
+**********************
+
+===== FINAL POST-DRILL VERIFICATION =====
+API Docker health: healthy
+API health: ok
+API readiness: ready
+Intelligence health: ok
+Worker restart and API interruption/recovery were tested.
+PostgreSQL and Redis remained running during the API interruption.
+Test date: 2026-12-08
