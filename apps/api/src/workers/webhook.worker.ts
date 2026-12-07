@@ -1,4 +1,4 @@
-﻿import { Worker, type Job } from "bullmq";
+import { Worker, type Job } from "bullmq";
 import { createHmac } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
@@ -242,4 +242,3 @@ export function startWebhookWorker() {
   console.log("ClientSphere webhook worker started.");
   return worker;
 }
-
