@@ -15,6 +15,7 @@ import {
 } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { redisConnection } from "../lib/redis";
+import { startWebhookWorker } from "./webhook.worker";
 import { evaluateWorkflowConditions, type WorkflowCondition } from "../lib/workflow-conditions";
 import {
   WORKFLOW_QUEUE_NAME,
@@ -287,6 +288,7 @@ async function shutdown(signal: string) {
   console.log(`${signal} received. Closing workflow worker.`);
   stopWorkflowScheduler();
   await worker.close();
+  await webhookWorker.close();
   await prisma.$disconnect();
 
   process.exit(0);
@@ -297,3 +299,4 @@ process.on("SIGTERM", () => void shutdown("SIGTERM"));
 console.log("ClientSphere workflow worker started.");
 
 startWorkflowScheduler();
+const webhookWorker = startWebhookWorker();

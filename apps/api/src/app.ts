@@ -1,6 +1,7 @@
 import dashboardRouter from "./routes/dashboard";
 import activitiesRouter from "./routes/activities";
 import workflowsRouter from "./routes/workflows";
+import webhooksRouter from "./routes/webhooks";
 import salesRouter from "./routes/sales";
 import companiesRouter from "./routes/companies";
 import contactsRouter from "./routes/contacts";
@@ -40,6 +41,7 @@ app.use("/api/v1/companies", companiesRouter);
 app.use("/api/v1", salesRouter);
 app.use("/api/v1", activitiesRouter);
 app.use("/api/v1/workflows", workflowsRouter);
+app.use("/api/v1/webhooks", webhooksRouter);
 
 
 app.use((_req, res) => {

@@ -88,6 +88,8 @@ model Organization {
   importBatches ImportBatch[]
   workflows Workflow[]
   workflowExecutions WorkflowExecution[]
+  webhookEndpoints WebhookEndpoint[]
+  webhookDeliveries WebhookDelivery[]
 }
 
 model User {
@@ -437,4 +439,43 @@ model WorkflowExecution {
   @@index([organizationId, status, createdAt])
   @@index([workflowId, createdAt])
   @@index([status, scheduledFor])
+}
+
+model WebhookEndpoint {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  url            String
+  secret         String
+  events         String[]
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  deliveries   WebhookDelivery[]
+
+  @@index([organizationId, isActive])
+}
+
+model WebhookDelivery {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  endpointId     String   @db.Uuid
+  event          String
+  payload        Json
+  status         String   @default("PENDING")
+  attemptCount   Int      @default(0)
+  responseStatus Int?
+  responseBody   String?  @db.Text
+  lastError      String?  @db.Text
+  deliveredAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  endpoint     WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@index([endpointId, status])
 }

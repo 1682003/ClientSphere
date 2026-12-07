@@ -1,8 +1,9 @@
-﻿import { Router, type Request, type Response } from "express";
+import { Router, type Request, type Response } from "express";
 import { Prisma, LeadStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { dispatchWorkflowTrigger } from "../lib/workflow-trigger";
+import { dispatchWebhookEvent } from "../lib/webhook-dispatch";
 import { requireAuth } from "../middleware/auth";
 import { requireRoles } from "../middleware/roles";
 
@@ -131,6 +132,12 @@ router.post(
       organizationId: auth.organizationId,
       triggerType: "LEAD_CREATED",
       triggerData: { entityType: "LEAD", entityId: lead.id, lead },
+    });
+
+    await dispatchWebhookEvent({
+      organizationId: auth.organizationId,
+      event: "lead.created",
+      payload: { id: lead.id, organizationId: auth.organizationId, lead },
     });
 
     return res.status(201).json({ message: "Lead created successfully.", lead });
@@ -317,6 +324,12 @@ router.patch(
       organizationId: auth.organizationId,
       triggerType: "LEAD_UPDATED",
       triggerData: { entityType: "LEAD", entityId: updated.id, lead: updated },
+    });
+
+    await dispatchWebhookEvent({
+      organizationId: auth.organizationId,
+      event: "lead.updated",
+      payload: { id: updated.id, organizationId: auth.organizationId, lead: updated },
     });
 
     return res.json({ message: "Lead updated successfully.", lead: updated });
