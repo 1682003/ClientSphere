@@ -73,7 +73,7 @@ jobs:
           pip install -r services/intelligence/requirements-dev.txt
 
       - name: Run Python tests
-        run: python -m pytest services/intelligence/tests -q
+        run: PYTHONPATH=services/intelligence python -m pytest services/intelligence/tests -q
 
       - name: Check whitespace
         run: git diff --check
