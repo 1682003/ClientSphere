@@ -28,7 +28,7 @@ function fail(res: Response, status: number, code: string, message: string) {
 }
 
 function canAccessAll(role: string) {
-  return role !== "SALES_REP";
+  return ["CRM_ADMIN", "SALES_MANAGER", "MARKETING_USER", "SUPPORT_USER"].includes(role);
 }
 
 function ownershipFilter(auth: AuthContext): Prisma.LeadWhereInput {
