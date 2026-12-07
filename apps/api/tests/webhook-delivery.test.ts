@@ -166,6 +166,29 @@ describe("Webhook delivery processing", () => {
     expect(lastUpdate.status).toBe("FAILED");
   });
 
+  it("limits stored response body to 2000 characters", async () => {
+    mockSuccessfulRequest(200, "X".repeat(10000));
+
+    await processDelivery(makeJob());
+
+    const lastUpdate = mocks.update.mock.calls.at(-1)?.[0].data;
+
+    expect(lastUpdate.status).toBe("DELIVERED");
+    expect(lastUpdate.responseBody.length).toBe(2000);
+  });
+
+  it("records DNS resolution failures and allows retry", async () => {
+    mocks.lookup.mockRejectedValue(new Error("DNS resolution failed"));
+
+    await expect(processDelivery(makeJob())).rejects.toThrow(
+      /DNS resolution failed/,
+    );
+
+    const lastUpdate = mocks.update.mock.calls.at(-1)?.[0].data;
+
+    expect(lastUpdate.status).toBe("PENDING");
+    expect(lastUpdate.lastError).toContain("DNS resolution failed");
+  });
   it("skips inactive webhook endpoints", async () => {
     mocks.findUnique.mockResolvedValue({
       ...delivery,
