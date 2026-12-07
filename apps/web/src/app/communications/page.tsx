@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -144,7 +145,7 @@ export default function CommunicationsPage() {
           <h1 style={{ fontSize: 30, fontWeight: 750 }}>Communications Hub</h1>
           <p style={{ color: "#64748b", marginTop: 6 }}>Email, calendar and telephony sandbox integrations</p>
         </div>
-        <a href="/" style={{ color: "#2563eb" }}>← Dashboard</a>
+        <Link href="/" style={{ color: "#2563eb" }}>← Dashboard</Link>
       </div>
 
       <div style={{ marginTop: 24, padding: 12, borderRadius: 8, background: "#fff7ed", color: "#9a3412" }}>

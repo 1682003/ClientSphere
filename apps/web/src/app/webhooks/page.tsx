@@ -1,4 +1,5 @@
-﻿"use client";
+"use client";
+import Link from "next/link";
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -236,7 +237,7 @@ export default function WebhooksPage() {
       <div className="mx-auto max-w-7xl space-y-6">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <a href="/" className="text-sm font-semibold text-indigo-600">← ClientSphere</a>
+            <Link href="/" className="text-sm font-semibold text-indigo-600">← ClientSphere</Link>
             <h1 className="mt-3 text-3xl font-bold">Webhook Management</h1>
             <p className="mt-1 text-sm text-slate-500">
               Manage outbound event notifications and inspect delivery attempts.
