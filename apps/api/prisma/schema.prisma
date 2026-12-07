@@ -425,6 +425,7 @@ model WorkflowExecution {
   error          String?
   attempts       Int                     @default(0)
   scheduledFor   DateTime?
+  deduplicationKey String?                  @unique
   startedAt      DateTime?
   completedAt    DateTime?
   createdAt      DateTime                @default(now())

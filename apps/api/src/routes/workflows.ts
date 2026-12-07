@@ -60,6 +60,7 @@ const workflowSchema = z.object({
   ]),
   triggerConfig: z.object({
     delayMinutes: z.number().int().min(0).max(10080).optional(),
+    intervalMinutes: z.number().int().min(1).max(10080).optional(),
     conditions: z.array(z.object({
       field: z.string().trim().min(1).max(150),
       operator: z.enum([
@@ -126,6 +127,15 @@ router.post(
     }
 
     const data = parsed.data;
+    if (data.triggerType === "SCHEDULED" &&
+    !data.triggerConfig?.intervalMinutes) {
+  return fail(
+    res,
+    400,
+    "INVALID_SCHEDULE",
+    "Scheduled workflows require intervalMinutes between 1 and 10080.",
+  );
+}
 
     const workflow = await prisma.workflow.create({
       data: {
@@ -207,6 +217,23 @@ router.patch(
     }
 
     const data = parsed.data;
+    const effectiveTriggerType = data.triggerType ?? existing.triggerType;
+const effectiveConfig = data.triggerConfig !== undefined
+  ? data.triggerConfig
+  : existing.triggerConfig as { intervalMinutes?: number } | null;
+
+if (
+  effectiveTriggerType === "SCHEDULED" &&
+  (!effectiveConfig || !("intervalMinutes" in effectiveConfig) ||
+    !effectiveConfig.intervalMinutes)
+) {
+  return fail(
+    res,
+    400,
+    "INVALID_SCHEDULE",
+    "Scheduled workflows require intervalMinutes between 1 and 10080.",
+  );
+}
 
     const workflow = await prisma.workflow.update({
       where: { id: existing.id },

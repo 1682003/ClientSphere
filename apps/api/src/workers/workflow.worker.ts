@@ -1,6 +1,9 @@
 import { config } from "dotenv";
 import { resolve } from "node:path";
-
+import {
+  startWorkflowScheduler,
+  stopWorkflowScheduler,
+} from "../lib/workflow-scheduler";
 config({ path: resolve(process.cwd(), ".env") });
 config({ path: resolve(process.cwd(), "../../.env") });
 
@@ -282,7 +285,7 @@ worker.on("error", (error) => {
 
 async function shutdown(signal: string) {
   console.log(`${signal} received. Closing workflow worker.`);
-
+  stopWorkflowScheduler();
   await worker.close();
   await prisma.$disconnect();
 
@@ -291,5 +294,6 @@ async function shutdown(signal: string) {
 
 process.on("SIGINT", () => void shutdown("SIGINT"));
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
-
 console.log("ClientSphere workflow worker started.");
+
+startWorkflowScheduler();
