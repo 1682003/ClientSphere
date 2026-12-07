@@ -13,30 +13,28 @@ async function enqueueExecution(
   triggerData: Record<string, unknown>,
   deduplicationKey: string,
 ) {
-  let execution;
+  const inserted = await prisma.workflowExecution.createMany({
+    data: [{
+      organizationId,
+      workflowId,
+      status: "QUEUED",
+      triggerData: triggerData as Prisma.InputJsonValue,
+      scheduledFor: new Date(),
+      deduplicationKey,
+    }],
+    skipDuplicates: true,
+  });
 
-  try {
-    execution = await prisma.workflowExecution.create({
-      data: {
-        organizationId,
-        workflowId,
-        status: "QUEUED",
-        triggerData: triggerData as Prisma.InputJsonValue,
-        scheduledFor: new Date(),
-        deduplicationKey,
-      },
-    });
-  } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
-    ) {
-      return;
-    }
+  if (inserted.count === 0) return;
 
-    throw error;
+  const execution = await prisma.workflowExecution.findUnique({
+    where: { deduplicationKey },
+    select: { id: true },
+  });
+
+  if (!execution) {
+    throw new Error("Scheduled workflow execution was not created.");
   }
-
   try {
     await getWorkflowQueue().add(
       "execute-workflow",

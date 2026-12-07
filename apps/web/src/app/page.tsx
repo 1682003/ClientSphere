@@ -173,19 +173,19 @@ export default function Home() {
 
   const cards = data
     ? [
-        { label: "Total Leads", value: data.summary.leads, icon: "◎" },
-        { label: "Contacts", value: data.summary.contacts, icon: "♙" },
-        { label: "Companies", value: data.summary.companies, icon: "▦" },
+        { label: "Total Leads", value: data.summary.leads, icon: "\u25CF" },
+        { label: "Contacts", value: data.summary.contacts, icon: "\u25CF" },
+        { label: "Companies", value: data.summary.companies, icon: "\u25CF" },
         {
           label: "Open Opportunities",
           value: data.summary.openOpportunities,
-          icon: "◈",
+          icon: "\u25CF",
         },
-        { label: "Active Tasks", value: data.summary.tasks, icon: "☑" },
+        { label: "Active Tasks", value: data.summary.tasks, icon: "\u25CF" },
         {
           label: "Overdue Tasks",
           value: data.summary.overdueTasks,
-          icon: "◷",
+          icon: "\u25CF",
         },
       ]
     : [];
@@ -271,26 +271,27 @@ export default function Home() {
         <p className="nav-heading">WORKSPACE</p>
         <nav>
           <a className="nav-item active" href="#">
-            <span>▦</span> Overview
+            <span>{"\u25CF"}</span> Overview
           </a>
           <a className="nav-item" href="#opportunities">
-            <span>◈</span> Opportunities
+            <span>{"\u25CF"}</span> Opportunities
           </a>
           <a className="nav-item" href="#leads">
-            <span>◎</span> Leads
+            <span>{"\u25CF"}</span> Leads
           </a>
           <a className="nav-item" href="#contacts">
-            <span>♙</span> Contacts
+            <span>{"\u25CF"}</span> Contacts
           </a>
           <a className="nav-item" href="#companies">
-            <span>▤</span> Companies
+            <span>{"\u25CF"}</span> Companies
           </a>
           <a className="nav-item" href="#tasks">
-            <span>☑</span> Tasks
+            <span>{"\u25CF"}</span> Tasks
           </a>
           <a className="nav-item" href="#activities">
-            <span>◷</span> Activities
+            <span>{"\u25CF"}</span> Activities
           </a>
+          <a className="nav-item" href="/webhooks"><span>↗</span> Webhooks</a>
         </nav>
 
         <div className="sidebar-bottom">
@@ -302,7 +303,7 @@ export default function Home() {
             <span>{user?.role || "Authenticated user"}</span>
           </div>
           <button className="logout-button" onClick={logout} title="Logout">
-            ↪
+            â†ª
           </button>
         </div>
       </aside>
@@ -314,13 +315,13 @@ export default function Home() {
             <h1>Sales Dashboard</h1>
           </div>
           <div className="topbar-right">
-            <span className="live-indicator">● Live data</span>
+            <span className="live-indicator">{"\u25CF"} Live data</span>
             <button
               className="secondary-button"
               onClick={() => void loadDashboard(token)}
               disabled={loading}
             >
-              {loading ? "Refreshing..." : "↻ Refresh"}
+              {loading ? "Refreshing..." : "â†» Refresh"}
             </button>
           </div>
         </header>
@@ -500,7 +501,7 @@ export default function Home() {
                         <div className="activity-dot" />
                         <div>
                           <strong>{activity.subject}</strong>
-                          <p>{activity.type} · {activity.user?.name || "System"}</p>
+                          <p>{activity.type} Â· {activity.user?.name || "System"}</p>
                           <span>{formatDate(activity.occurredAt)}</span>
                         </div>
                       </div>
@@ -511,7 +512,7 @@ export default function Home() {
             </section>
 
             <footer className="footer">
-              ClientSphere CRM · Organization-scoped workspace ·{" "}
+              ClientSphere CRM Â· Organization-scoped workspace Â·{" "}
               {formatDate(data.generatedAt)}
             </footer>
           </>
