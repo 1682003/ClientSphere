@@ -1,43 +1,44 @@
 {
-    "name":  "@clientsphere/api",
-    "version":  "1.0.0",
-    "private":  true,
-    "scripts":  {
-                    "dev":  "tsx watch src/server.ts",
-                    "build":  "tsc",
-                    "start":  "node dist/server.js",
-                    "lint":  "tsc --noEmit",
-                    "db:generate":  "prisma generate",
-                    "db:validate":  "prisma validate",
-                    "db:migrate":  "prisma migrate dev",
-                    "db:studio":  "prisma studio",
-                    "worker":  "tsx src/workers/workflow.worker.ts",
-                    "test":  "vitest run --config vitest.config.ts",
-                    "test:watch":  "vitest --config vitest.config.ts",
-                    "db:deploy":  "prisma migrate deploy"
-                },
-    "dependencies":  {
-                         "@prisma/client":  "^6.19.0",
-                         "bcryptjs":  "^3.0.3",
-                         "bullmq":  "^6.7.13",
-                         "cors":  "latest",
-                         "express":  "latest",
-                         "helmet":  "latest",
-                         "ioredis":  "^6.1.1",
-                         "jsonwebtoken":  "^9.0.3",
-                         "zod":  "latest"
-                     },
-    "devDependencies":  {
-                            "@types/cors":  "latest",
-                            "@types/express":  "latest",
-                            "@types/jsonwebtoken":  "^9.0.10",
-                            "@types/node":  "latest",
-                            "@types/supertest":  "^7.2.1",
-                            "dotenv":  "^18.0.10",
-                            "prisma":  "^6.19.0",
-                            "supertest":  "^7.3.2",
-                            "tsx":  "latest",
-                            "typescript":  "latest",
-                            "vitest":  "^5.1.2"
-                        }
+    "name": "@clientsphere/api",
+    "version": "1.0.0",
+    "private": true,
+    "scripts": {
+        "dev": "tsx watch src/server.ts",
+        "build": "tsc",
+        "start": "node dist/server.js",
+        "lint": "tsc --noEmit",
+        "db:generate": "prisma generate",
+        "db:validate": "prisma validate",
+        "db:migrate": "prisma migrate dev",
+        "db:studio": "prisma studio",
+        "worker": "tsx src/workers/workflow.worker.ts",
+        "test": "vitest run --config vitest.config.ts",
+        "test:watch": "vitest --config vitest.config.ts",
+        "db:deploy": "prisma migrate deploy"
+    },
+    "dependencies": {
+        "@prisma/client": "^6.19.0",
+        "bcryptjs": "^3.0.3",
+        "bullmq": "^6.7.13",
+        "cors": "latest",
+        "express": "latest",
+        "helmet": "latest",
+        "ioredis": "^6.1.1",
+        "ipaddr.js": "^1.9.1",
+        "jsonwebtoken": "^9.0.3",
+        "zod": "latest"
+    },
+    "devDependencies": {
+        "@types/cors": "latest",
+        "@types/express": "latest",
+        "@types/jsonwebtoken": "^9.0.10",
+        "@types/node": "latest",
+        "@types/supertest": "^7.2.1",
+        "dotenv": "^18.0.10",
+        "prisma": "^6.19.0",
+        "supertest": "^7.3.2",
+        "tsx": "latest",
+        "typescript": "latest",
+        "vitest": "^5.1.2"
+    }
 }
