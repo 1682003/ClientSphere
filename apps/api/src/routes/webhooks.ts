@@ -11,6 +11,13 @@ const managers = ["CRM_ADMIN", "SALES_MANAGER"] as const;
 const events = [
   "lead.created",
   "lead.updated",
+  "opportunity.created",
+  "opportunity.updated",
+  "opportunity.stage_changed",
+  "activity.created",
+  "activity.updated",
+  "task.created",
+  "task.updated",
 ];
 
 function auth(res: Response) {

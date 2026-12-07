@@ -6,6 +6,7 @@ import {
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { dispatchWorkflowTrigger } from "../lib/workflow-trigger";
+import { dispatchWebhookEvent } from "../lib/webhook-dispatch";
 import { requireAuth } from "../middleware/auth";
 import { requireRoles } from "../middleware/roles";
 
@@ -581,6 +582,12 @@ router.post(
       return created;
     });
 
+    await dispatchWebhookEvent({
+      organizationId: a.organizationId,
+      event: "opportunity.created",
+      payload: { opportunity },
+    });
+
     return res.status(201).json({ message: "Opportunity created.", opportunity });
   },
 );
@@ -803,6 +810,24 @@ router.patch(
           previousStageId: existing.stageId,
           stageId: updated.stageId,
           opportunity: updated,
+        },
+      });
+    }
+
+    await dispatchWebhookEvent({
+      organizationId: a.organizationId,
+      event: "opportunity.updated",
+      payload: { opportunity: updated, previousStageId: existing.stageId },
+    });
+
+    if (existing.stageId !== updated.stageId) {
+      await dispatchWebhookEvent({
+        organizationId: a.organizationId,
+        event: "opportunity.stage_changed",
+        payload: {
+          opportunity: updated,
+          previousStageId: existing.stageId,
+          stageId: updated.stageId,
         },
       });
     }

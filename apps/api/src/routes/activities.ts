@@ -7,6 +7,7 @@ import {
 } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { dispatchWebhookEvent } from "../lib/webhook-dispatch";
 import { requireAuth } from "../middleware/auth";
 import { requireRoles } from "../middleware/roles";
 
@@ -286,6 +287,12 @@ router.post(
       return created;
     });
 
+    await dispatchWebhookEvent({
+      organizationId: auth.organizationId,
+      event: "activity.created",
+      payload: { activity },
+    });
+
     return res.status(201).json({
       message: "Activity created successfully.",
       activity,
@@ -467,6 +474,12 @@ router.patch(
       return result;
     });
 
+    await dispatchWebhookEvent({
+      organizationId: auth.organizationId,
+      event: "activity.updated",
+      payload: { activity: updated },
+    });
+
     return res.json({
       message: "Activity updated successfully.",
       activity: updated,
@@ -599,6 +612,12 @@ router.post(
       });
 
       return created;
+    });
+
+    await dispatchWebhookEvent({
+      organizationId: auth.organizationId,
+      event: "task.created",
+      payload: { task },
     });
 
     return res.status(201).json({
@@ -841,6 +860,12 @@ router.patch(
       });
 
       return result;
+    });
+
+    await dispatchWebhookEvent({
+      organizationId: auth.organizationId,
+      event: "task.updated",
+      payload: { task: updated },
     });
 
     return res.json({
