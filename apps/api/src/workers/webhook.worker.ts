@@ -115,7 +115,7 @@ function postWebhook(
   });
 }
 
-async function processDelivery(job: Job<WebhookJobData>) {
+export async function processDelivery(job: Job<WebhookJobData>) {
   const delivery = await prisma.webhookDelivery.findUnique({
     where: { id: job.data.deliveryId },
     include: { endpoint: true },
