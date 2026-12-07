@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useMemo, useState } from "react";
 
@@ -81,6 +81,8 @@ export default function LeadImportPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [result, setResult] = useState({ imported: 0, failed: 0 });
+  const [fileName, setFileName] = useState("leads.csv");
+  const [idempotencyKey, setIdempotencyKey] = useState("");
   const [mapping, setMapping] = useState({
     firstName: "",
     lastName: "",
@@ -116,6 +118,8 @@ export default function LeadImportPage() {
       );
 
       setHeaders(cols);
+      setFileName(file.name);
+      setIdempotencyKey(crypto.randomUUID());
       setRecords(data);
 
       const find = (...names: string[]) =>
@@ -197,67 +201,68 @@ export default function LeadImportPage() {
     setError("");
     setNotice("");
 
-    let imported = 0;
-    let failed = 0;
-
     try {
       const token = localStorage.getItem("clientsphere_token");
       if (!token) throw new Error("Please sign in again.");
 
-      const existingResponse = await fetch(`${API}/leads?page=1&limit=100`, {
-        headers: { Authorization: `Bearer ${token}` },
+      // Rows flagged as duplicate in the preview are deliberately excluded.
+      // Invalid rows are sent so the backend can record their validation errors.
+      const rowsToSubmit = leads
+        .filter((lead) => !lead.duplicate)
+        .map((lead) => ({
+          firstName: lead.firstName,
+          lastName: lead.lastName,
+          email: lead.email || undefined,
+          phone: lead.phone || undefined,
+          companyName: lead.companyName || undefined,
+          source: lead.source || undefined,
+          status: "NEW",
+          score: lead.score,
+        }));
+
+      if (!rowsToSubmit.length) {
+        throw new Error("No rows available to submit. All rows were duplicates.");
+      }
+
+      const response = await fetch(`${API}/imports`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          "Idempotency-Key": idempotencyKey || crypto.randomUUID(),
+        },
+        body: JSON.stringify({
+          fileName,
+          rows: rowsToSubmit,
+        }),
       });
 
-      const existingData = await existingResponse.json();
-      if (!existingResponse.ok) {
-        throw new Error(existingData?.error?.message ?? "Unable to check existing leads.");
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data?.error?.message ?? "Bulk lead import failed."
+        );
       }
 
-      const existing = existingData.leads ?? [];
-      const emails = new Set(existing.map((l: any) => normalize(l.email ?? "")).filter(Boolean));
-      const phones = new Set(existing.map((l: any) => (l.phone ?? "").replace(/\D/g, "")).filter(Boolean));
+      const summary = data.summary ?? data.batch ?? {};
+      const imported = summary.importedRows ?? 0;
+      const invalid = summary.invalidRows ?? 0;
+      const duplicates = summary.duplicateRows ?? 0;
+      const failed = summary.failedRows ?? 0;
+      const clientSkipped = leads.filter((lead) => lead.duplicate).length;
 
-      const eligible = leads.filter((l) => !l.errors.length && !l.duplicate);
-      const skipped = leads.length - eligible.length;
+      setResult({
+        imported,
+        failed: invalid + duplicates + failed + clientSkipped,
+      });
 
-      for (const lead of eligible) {
-        const email = normalize(lead.email);
-        const phone = lead.phone.replace(/\D/g, "");
+      setNotice(
+        `Import finished: ${imported} imported, ${invalid} invalid, ` +
+        `${duplicates} server duplicates, ${clientSkipped} preview duplicates, ` +
+        `${failed} failed.`
+      );
 
-        if ((email && emails.has(email)) || (phone && phones.has(phone))) {
-          failed++;
-          continue;
-        }
-
-        const response = await fetch(`${API}/leads`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            firstName: lead.firstName,
-            lastName: lead.lastName,
-            email: lead.email || undefined,
-            phone: lead.phone || undefined,
-            companyName: lead.companyName || undefined,
-            source: lead.source || undefined,
-            status: "NEW",
-            score: lead.score,
-          }),
-        });
-
-        if (response.ok) {
-          imported++;
-          if (email) emails.add(email);
-          if (phone) phones.add(phone);
-        } else {
-          failed++;
-        }
-      }
-
-      setResult({ imported, failed: failed + skipped });
-      setNotice(`Import finished: ${imported} imported, ${failed + skipped} skipped or failed.`);
       setStep(4);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Import failed.");
@@ -265,7 +270,6 @@ export default function LeadImportPage() {
       setBusy(false);
     }
   }
-
   const invalidCount = leads.filter((l) => l.errors.length).length;
   const duplicateCount = leads.filter((l) => l.duplicate).length;
 
@@ -369,7 +373,7 @@ export default function LeadImportPage() {
               <div className="rounded-lg bg-slate-950 p-4"><p className="text-sm text-slate-400">Successfully imported</p><p className="mt-2 text-3xl font-bold text-emerald-400">{result.imported}</p></div>
               <div className="rounded-lg bg-slate-950 p-4"><p className="text-sm text-slate-400">Skipped / failed</p><p className="mt-2 text-3xl font-bold text-amber-400">{result.failed}</p></div>
             </div>
-            <button onClick={() => { setStep(1); setRecords([]); setLeads([]); setHeaders([]); setNotice(""); }}
+            <button onClick={() => { setStep(1); setRecords([]); setLeads([]); setHeaders([]); setNotice(""); setFileName("leads.csv"); setIdempotencyKey(""); }}
               className="mt-5 rounded-lg bg-cyan-500 px-5 py-3 font-semibold text-slate-950">
               Start another import
             </button>

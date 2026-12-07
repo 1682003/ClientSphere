@@ -77,6 +77,7 @@ model Organization {
   activities   Activity[]
   tasks        Task[]
   auditLogs    AuditLog[]
+  importBatches ImportBatch[]
 }
 
 model User {
@@ -101,6 +102,7 @@ model User {
   createdTasks   Task[]           @relation("TaskCreator")
   activities     Activity[]
   auditLogs      AuditLog[]
+  createdImportBatches ImportBatch[] @relation("ImportBatchCreator")
 
   @@unique([organizationId, email])
   @@index([organizationId, role])
@@ -260,6 +262,7 @@ model Opportunity {
   @@index([organizationId, status])
   @@index([pipelineId, stageId])
   @@index([ownerId])
+  @@index([organizationId, pipelineId, stageId, updatedAt], map: "Opportunity_org_pipeline_stage_updated")
 }
 
 model OpportunityTeamMember {
@@ -274,6 +277,7 @@ model OpportunityTeamMember {
 
   @@unique([opportunityId, userId])
   @@index([userId])
+  @@index([userId, opportunityId], map: "OpportunityTeamMember_user_opportunity")
 }
 
 model Activity {
@@ -333,4 +337,47 @@ model AuditLog {
   @@index([organizationId, createdAt])
   @@index([entityType, entityId])
   @@index([userId])
+}
+
+model ImportBatch {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @db.Uuid
+  createdById     String   @db.Uuid
+  fileName        String
+  idempotencyKey  String
+  status          String   @default("COMPLETED")
+  totalRows       Int      @default(0)
+  validRows       Int      @default(0)
+  invalidRows     Int      @default(0)
+  duplicateRows   Int      @default(0)
+  importedRows    Int      @default(0)
+  failedRows      Int      @default(0)
+  createdAt       DateTime @default(now())
+  completedAt     DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User         @relation("ImportBatchCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  rows         ImportRow[]
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, createdAt])
+  @@index([createdById])
+}
+
+model ImportRow {
+  id                 String   @id @default(uuid()) @db.Uuid
+  batchId            String   @db.Uuid
+  rowNumber          Int
+  rawData            Json
+  normalizedData     Json?
+  status             String
+  errors             Json?
+  duplicateCandidates Json?
+  leadId             String?  @db.Uuid
+  createdAt          DateTime @default(now())
+
+  batch ImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@unique([batchId, rowNumber])
+  @@index([batchId, status])
 }
