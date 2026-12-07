@@ -1,0 +1,16 @@
+﻿FROM python:3.12-slim
+
+WORKDIR /app
+
+COPY services/intelligence/requirements.txt ./requirements.txt
+COPY services/intelligence/requirements-dev.txt ./requirements-dev.txt
+
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-dev.txt
+
+COPY services/intelligence/app ./app
+COPY services/intelligence/tests ./tests
+
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONPATH=/app
+
+CMD ["python", "-m", "pytest", "-q", "tests"]

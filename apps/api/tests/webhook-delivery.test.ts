@@ -1,4 +1,4 @@
-import { EventEmitter } from "node:events";
+﻿import { EventEmitter } from "node:events";
 import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -68,6 +68,7 @@ function mockSuccessfulRequest(statusCode = 200, responseBody = '{"ok":true}') {
       const response = new EventEmitter() as any;
       response.statusCode = statusCode;
       response.setEncoding = vi.fn();
+      response.destroy = vi.fn();
 
       callback(response);
 

@@ -1,8 +1,9 @@
-import { Prisma } from "@prisma/client";
+﻿import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { getWorkflowQueue } from "./workflow-queue";
 
 const POLL_INTERVAL_MS = 30_000;
+const BATCH_SIZE = 200;
 
 let schedulerTimer: ReturnType<typeof setInterval> | undefined;
 let schedulerRunning = false;
@@ -13,7 +14,7 @@ async function enqueueExecution(
   triggerData: Record<string, unknown>,
   deduplicationKey: string,
 ) {
-  const inserted = await prisma.workflowExecution.createMany({
+  await prisma.workflowExecution.createMany({
     data: [{
       organizationId,
       workflowId,
@@ -25,16 +26,15 @@ async function enqueueExecution(
     skipDuplicates: true,
   });
 
-  if (inserted.count === 0) return;
-
+  // Always look up and enqueue the existing execution too.
+  // This recovers executions left QUEUED after a Redis outage.
   const execution = await prisma.workflowExecution.findUnique({
     where: { deduplicationKey },
-    select: { id: true },
+    select: { id: true, status: true },
   });
 
-  if (!execution) {
-    throw new Error("Scheduled workflow execution was not created.");
-  }
+  if (!execution || execution.status !== "QUEUED") return;
+
   try {
     await getWorkflowQueue().add(
       "execute-workflow",
@@ -43,23 +43,15 @@ async function enqueueExecution(
         workflowId,
         organizationId,
       },
-      {
-        jobId: execution.id,
-      },
+      { jobId: execution.id },
     );
   } catch (error) {
-    await prisma.workflowExecution.update({
-      where: { id: execution.id },
-      data: {
-        status: "FAILED",
-        error: error instanceof Error
-          ? error.message
-          : "Scheduler queue submission failed.",
-        completedAt: new Date(),
-      },
-    });
-
-    console.error("[workflow-scheduler] Queue error:", error);
+    // Leave it QUEUED. A later scheduler tick will retry.
+    console.error(
+      "[workflow-scheduler] Queue submission failed; execution remains QUEUED:",
+      execution.id,
+      error instanceof Error ? error.message : error,
+    );
   }
 }
 
@@ -78,35 +70,47 @@ async function processOverdueTasks() {
   const now = new Date();
 
   for (const workflow of workflows) {
-    const tasks = await prisma.task.findMany({
-      where: {
-        organizationId: workflow.organizationId,
-        dueDate: { lt: now },
-        status: { in: ["TODO", "IN_PROGRESS"] },
-      },
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        status: true,
-        priority: true,
-        dueDate: true,
-        assigneeId: true,
-      },
-      take: 500,
-    });
+    let cursor: string | undefined;
 
-    for (const task of tasks) {
-      await enqueueExecution(
-        workflow.id,
-        workflow.organizationId,
-        {
-          task,
-          triggerType: "TASK_OVERDUE",
-          detectedAt: now.toISOString(),
+    while (true) {
+      const tasks = await prisma.task.findMany({
+        where: {
+          organizationId: workflow.organizationId,
+          dueDate: { lt: now },
+          status: { in: ["TODO", "IN_PROGRESS"] },
         },
-        `overdue:${workflow.id}:${task.id}`,
-      );
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          status: true,
+          priority: true,
+          dueDate: true,
+          assigneeId: true,
+        },
+        orderBy: { id: "asc" },
+        take: BATCH_SIZE,
+        ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
+      });
+
+      if (tasks.length === 0) break;
+
+      for (const task of tasks) {
+        await enqueueExecution(
+          workflow.id,
+          workflow.organizationId,
+          {
+            task,
+            triggerType: "TASK_OVERDUE",
+            detectedAt: now.toISOString(),
+          },
+          `overdue:${workflow.id}:${task.id}`,
+        );
+      }
+
+      cursor = tasks[tasks.length - 1]!.id;
+
+      if (tasks.length < BATCH_SIZE) break;
     }
   }
 }

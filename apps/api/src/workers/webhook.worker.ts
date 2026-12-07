@@ -1,4 +1,4 @@
-import { Worker, type Job } from "bullmq";
+﻿import { Worker, type Job } from "bullmq";
 import { createHmac } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
@@ -12,6 +12,7 @@ import {
 } from "../lib/webhook-queue";
 
 const MAX_RESPONSE_LENGTH = 2000;
+const MAX_RESPONSE_BYTES = 64 * 1024;
 const REQUEST_TIMEOUT_MS = 10000;
 
 export async function validateDestination(rawUrl: string) {
@@ -83,10 +84,34 @@ function postWebhook(
       },
       (response) => {
         let responseBody = "";
+        let responseBytes = 0;
+        let settled = false;
+
+        const fail = (error: Error) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(deadline);
+          reject(error);
+        };
+
+        const deadline = setTimeout(() => {
+          response.destroy();
+          request.destroy(new Error("Webhook request timed out."));
+          fail(new Error("Webhook request timed out."));
+        }, REQUEST_TIMEOUT_MS);
 
         response.setEncoding("utf8");
 
         response.on("data", (chunk: string) => {
+          responseBytes += Buffer.byteLength(chunk, "utf8");
+
+          if (responseBytes > MAX_RESPONSE_BYTES) {
+            response.destroy();
+            request.destroy(new Error("Webhook response exceeded the size limit."));
+            fail(new Error("Webhook response exceeded the size limit."));
+            return;
+          }
+
           if (responseBody.length < MAX_RESPONSE_LENGTH) {
             responseBody += chunk.slice(
               0,
@@ -96,13 +121,17 @@ function postWebhook(
         });
 
         response.on("end", () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(deadline);
+
           resolve({
             status: response.statusCode ?? 0,
             body: responseBody,
           });
         });
 
-        response.on("error", reject);
+        response.on("error", fail);
       },
     );
 
@@ -213,3 +242,4 @@ export function startWebhookWorker() {
   console.log("ClientSphere webhook worker started.");
   return worker;
 }
+

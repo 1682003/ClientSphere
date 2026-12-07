@@ -1,47 +1,73 @@
-import { config } from "dotenv";
+﻿import { config } from "dotenv";
 import { resolve } from "node:path";
-import {
-  startWorkflowScheduler,
-  stopWorkflowScheduler,
-} from "../lib/workflow-scheduler";
+
 config({ path: resolve(process.cwd(), ".env") });
 config({ path: resolve(process.cwd(), "../../.env") });
 
 import { Worker, type Job } from "bullmq";
 import {
   ActivityType,
-  TaskPriority,
   type Prisma,
 } from "@prisma/client";
+import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { redisConnection } from "../lib/redis";
+import {
+  startWorkflowScheduler,
+  stopWorkflowScheduler,
+} from "../lib/workflow-scheduler";
 import { startWebhookWorker } from "./webhook.worker";
-import { evaluateWorkflowConditions, type WorkflowCondition } from "../lib/workflow-conditions";
+import {
+  evaluateWorkflowConditions,
+  type WorkflowCondition,
+} from "../lib/workflow-conditions";
 import {
   WORKFLOW_QUEUE_NAME,
   type WorkflowJobData,
 } from "../lib/workflow-queue";
 
-type CreateTaskAction = {
-  type: "CREATE_TASK";
-  title: string;
-  description?: string | null;
-  priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
-  assigneeId?: string | null;
-  dueInHours?: number;
-};
+const actionSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("CREATE_TASK"),
+    title: z.string().trim().min(1).max(200),
+    description: z.string().max(5000).nullable().optional(),
+    priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).optional(),
+    assigneeId: z.string().uuid().nullable().optional(),
+    dueInHours: z.number().finite().min(0).max(8760).optional(),
+  }),
+  z.object({
+    type: z.literal("CREATE_ACTIVITY"),
+    subject: z.string().trim().min(1).max(200),
+    description: z.string().max(5000).nullable().optional(),
+    relatedType: z.enum(["LEAD", "CONTACT", "COMPANY", "OPPORTUNITY"]).nullable().optional(),
+    relatedId: z.string().uuid().nullable().optional(),
+  }).refine(
+    data => Boolean(data.relatedType) === Boolean(data.relatedId),
+    { message: "relatedType and relatedId must be supplied together." },
+  ),
+]);
 
-type CreateActivityAction = {
-  type: "CREATE_ACTIVITY";
-  subject: string;
-  description?: string | null;
-  relatedType?: "LEAD" | "CONTACT" | "COMPANY" | "OPPORTUNITY" | null;
-  relatedId?: string | null;
-};
+type WorkflowAction = z.infer<typeof actionSchema>;
 
-type WorkflowAction = CreateTaskAction | CreateActivityAction;
+const conditionsSchema = z.array(z.object({
+  field: z.string().trim().min(1).max(150),
+  operator: z.enum([
+    "EQUALS",
+    "NOT_EQUALS",
+    "GREATER_THAN",
+    "GREATER_THAN_OR_EQUAL",
+    "LESS_THAN",
+    "LESS_THAN_OR_EQUAL",
+    "CONTAINS",
+    "IS_SET",
+  ]),
+  value: z.unknown().optional(),
+})).max(20);
+
+type Transaction = Prisma.TransactionClient;
 
 async function validateRelatedRecord(
+  tx: Transaction,
   organizationId: string,
   type: string,
   id: string,
@@ -50,19 +76,20 @@ async function validateRelatedRecord(
 
   switch (type) {
     case "LEAD":
-      return Boolean(await prisma.lead.findFirst({ where, select: { id: true } }));
+      return Boolean(await tx.lead.findFirst({ where, select: { id: true } }));
     case "CONTACT":
-      return Boolean(await prisma.contact.findFirst({ where, select: { id: true } }));
+      return Boolean(await tx.contact.findFirst({ where, select: { id: true } }));
     case "COMPANY":
-      return Boolean(await prisma.company.findFirst({ where, select: { id: true } }));
+      return Boolean(await tx.company.findFirst({ where, select: { id: true } }));
     case "OPPORTUNITY":
-      return Boolean(await prisma.opportunity.findFirst({ where, select: { id: true } }));
+      return Boolean(await tx.opportunity.findFirst({ where, select: { id: true } }));
     default:
       return false;
   }
 }
 
 async function executeAction(
+  tx: Transaction,
   action: WorkflowAction,
   organizationId: string,
   creatorId: string,
@@ -70,7 +97,7 @@ async function executeAction(
   if (action.type === "CREATE_TASK") {
     const assigneeId = action.assigneeId ?? creatorId;
 
-    const assignee = await prisma.user.findFirst({
+    const assignee = await tx.user.findFirst({
       where: {
         id: assigneeId,
         organizationId,
@@ -84,36 +111,29 @@ async function executeAction(
     }
 
     const dueDate = action.dueInHours !== undefined
-      ? new Date(Date.now() + action.dueInHours * 60 * 60 * 1000)
+      ? new Date(Date.now() + action.dueInHours * 3_600_000)
       : null;
 
-    const task = await prisma.task.create({
+    const task = await tx.task.create({
       data: {
         organizationId,
         creatorId,
         assigneeId,
         title: action.title,
         description: action.description ?? null,
-        priority: (action.priority ?? "MEDIUM") as TaskPriority,
+        priority: action.priority ?? "MEDIUM",
         dueDate,
       },
-      select: {
-        id: true,
-        title: true,
-        status: true,
-      },
+      select: { id: true, title: true, status: true },
     });
 
     return { type: action.type, task };
   }
 
   if (action.type === "CREATE_ACTIVITY") {
-    if (Boolean(action.relatedType) !== Boolean(action.relatedId)) {
-      throw new Error("Activity relatedType and relatedId must be provided together.");
-    }
-
     if (action.relatedType && action.relatedId) {
       const valid = await validateRelatedRecord(
+        tx,
         organizationId,
         action.relatedType,
         action.relatedId,
@@ -124,7 +144,7 @@ async function executeAction(
       }
     }
 
-    const activity = await prisma.activity.create({
+    const activity = await tx.activity.create({
       data: {
         organizationId,
         userId: creatorId,
@@ -134,11 +154,7 @@ async function executeAction(
         relatedType: action.relatedType ?? null,
         relatedId: action.relatedId ?? null,
       },
-      select: {
-        id: true,
-        subject: true,
-        type: true,
-      },
+      select: { id: true, subject: true, type: true },
     });
 
     return { type: action.type, activity };
@@ -147,22 +163,79 @@ async function executeAction(
   throw new Error("Unsupported workflow action.");
 }
 
+async function runActionOnce(
+  executionId: string,
+  actionIndex: number,
+  action: WorkflowAction,
+  organizationId: string,
+  creatorId: string,
+) {
+  return prisma.$transaction(async tx => {
+    // Serialize action progress for this execution.
+    await tx.$queryRaw`
+      SELECT "id"
+      FROM "WorkflowExecution"
+      WHERE "id" = ${executionId}::uuid
+      FOR UPDATE
+    `;
+
+    const current = await tx.workflowExecution.findUnique({
+      where: { id: executionId },
+      select: { result: true },
+    });
+
+    const previous = Array.isArray(current?.result)
+      ? current.result as unknown[]
+      : [];
+
+    // An earlier attempt already committed this action.
+    if (actionIndex < previous.length) {
+      return previous[actionIndex];
+    }
+
+    if (actionIndex !== previous.length) {
+      throw new Error("Workflow action progress is inconsistent.");
+    }
+
+    // The action write and progress record commit together.
+    const result = await executeAction(
+      tx,
+      action,
+      organizationId,
+      creatorId,
+    );
+
+    const updated = [...previous, result];
+
+    await tx.workflowExecution.update({
+      where: { id: executionId },
+      data: { result: updated as Prisma.InputJsonValue },
+    });
+
+    return result;
+  }, {
+    maxWait: 10000,
+    timeout: 30000,
+  });
+}
+
 async function processJob(job: Job<WorkflowJobData>) {
   const { executionId, workflowId, organizationId } = job.data;
 
   const execution = await prisma.workflowExecution.findFirst({
-    where: {
-      id: executionId,
-      workflowId,
-      organizationId,
-    },
-    include: {
-      workflow: true,
-    },
+    where: { id: executionId, workflowId, organizationId },
+    include: { workflow: true },
   });
 
   if (!execution) {
     throw new Error("Workflow execution was not found.");
+  }
+
+  if (
+    execution.status === "COMPLETED" ||
+    execution.status === "CANCELLED"
+  ) {
+    return { skipped: true, status: execution.status };
   }
 
   if (!execution.workflow.isEnabled) {
@@ -189,17 +262,26 @@ async function processJob(job: Job<WorkflowJobData>) {
   });
 
   try {
-    const actions = execution.workflow.actions as unknown as WorkflowAction[];
+    const parsedActions = z.array(actionSchema).min(1).max(20)
+      .safeParse(execution.workflow.actions);
 
-    if (!Array.isArray(actions) || actions.length === 0 || actions.length > 20) {
+    if (!parsedActions.success) {
       throw new Error("Workflow contains invalid actions.");
     }
 
-    const triggerConfig = execution.workflow.triggerConfig as {
-      conditions?: WorkflowCondition[];
+    const rawConfig = execution.workflow.triggerConfig as {
+      conditions?: unknown;
     } | null;
 
-    const conditions = triggerConfig?.conditions ?? [];
+    const parsedConditions = conditionsSchema.safeParse(
+      rawConfig?.conditions ?? [],
+    );
+
+    if (!parsedConditions.success) {
+      throw new Error("Workflow contains invalid trigger conditions.");
+    }
+
+    const conditions = parsedConditions.data as WorkflowCondition[];
 
     if (!evaluateWorkflowConditions(execution.triggerData, conditions)) {
       await prisma.workflowExecution.update({
@@ -212,22 +294,16 @@ async function processJob(job: Job<WorkflowJobData>) {
         },
       });
 
-      return { completed: true, skipped: true, reason: "Conditions not satisfied." };
+      return { completed: true, skipped: true };
     }
 
-    const results: unknown[] = [];
-
-    for (const action of actions) {
-      if (!action || typeof action !== "object" || !("type" in action)) {
-        throw new Error("Workflow contains a malformed action.");
-      }
-
-      results.push(
-        await executeAction(
-          action,
-          organizationId,
-          execution.workflow.createdById,
-        ),
+    for (let index = 0; index < parsedActions.data.length; index++) {
+      await runActionOnce(
+        executionId,
+        index,
+        parsedActions.data[index]!,
+        organizationId,
+        execution.workflow.createdById,
       );
     }
 
@@ -235,14 +311,16 @@ async function processJob(job: Job<WorkflowJobData>) {
       where: { id: executionId },
       data: {
         status: "COMPLETED",
-        result: results as Prisma.InputJsonValue,
         error: null,
         completedAt: new Date(),
       },
     });
 
-    return { completed: true, actionCount: results.length };
-    } catch (error) {
+    return {
+      completed: true,
+      actionCount: parsedActions.data.length,
+    };
+  } catch (error) {
     const attempts = job.attemptsMade + 1;
     const maxAttempts = Number(job.opts.attempts ?? 1);
     const willRetry = attempts < maxAttempts;
@@ -253,7 +331,7 @@ async function processJob(job: Job<WorkflowJobData>) {
         status: willRetry ? "QUEUED" : "FAILED",
         attempts,
         error: error instanceof Error
-          ? error.message
+          ? error.message.slice(0, 2000)
           : "Workflow execution failed.",
         completedAt: willRetry ? null : new Date(),
       },
@@ -280,9 +358,11 @@ worker.on("failed", (job, error) => {
   console.error("Workflow job failed:", job?.id, error.message);
 });
 
-worker.on("error", (error) => {
+worker.on("error", error => {
   console.error("Workflow worker error:", error);
 });
+
+const webhookWorker = startWebhookWorker();
 
 async function shutdown(signal: string) {
   console.log(`${signal} received. Closing workflow worker.`);
@@ -290,13 +370,11 @@ async function shutdown(signal: string) {
   await worker.close();
   await webhookWorker.close();
   await prisma.$disconnect();
-
   process.exit(0);
 }
 
 process.on("SIGINT", () => void shutdown("SIGINT"));
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
-console.log("ClientSphere workflow worker started.");
 
+console.log("ClientSphere workflow worker started.");
 startWorkflowScheduler();
-const webhookWorker = startWebhookWorker();
