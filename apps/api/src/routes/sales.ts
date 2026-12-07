@@ -5,6 +5,7 @@ import {
 } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { dispatchWorkflowTrigger } from "../lib/workflow-trigger";
 import { requireAuth } from "../middleware/auth";
 import { requireRoles } from "../middleware/roles";
 
@@ -791,6 +792,20 @@ router.patch(
 
       return opportunity;
     });
+
+    if (existing.stageId !== updated.stageId) {
+      await dispatchWorkflowTrigger({
+        organizationId: a.organizationId,
+        triggerType: "OPPORTUNITY_STAGE_CHANGED",
+        triggerData: {
+          entityType: "OPPORTUNITY",
+          entityId: updated.id,
+          previousStageId: existing.stageId,
+          stageId: updated.stageId,
+          opportunity: updated,
+        },
+      });
+    }
 
     return res.json({ message: "Opportunity updated.", opportunity: updated });
   },

@@ -1,5 +1,6 @@
 import dashboardRouter from "./routes/dashboard";
 import activitiesRouter from "./routes/activities";
+import workflowsRouter from "./routes/workflows";
 import salesRouter from "./routes/sales";
 import companiesRouter from "./routes/companies";
 import contactsRouter from "./routes/contacts";
@@ -38,6 +39,7 @@ app.use("/api/v1/contacts", contactsRouter);
 app.use("/api/v1/companies", companiesRouter);
 app.use("/api/v1", salesRouter);
 app.use("/api/v1", activitiesRouter);
+app.use("/api/v1/workflows", workflowsRouter);
 
 
 app.use((_req, res) => {
@@ -53,4 +55,3 @@ app.use((_req, res) => {
 app.use(errorHandler);
 
 export default app;
-

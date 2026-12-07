@@ -2,6 +2,7 @@
 import { Prisma, LeadStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { dispatchWorkflowTrigger } from "../lib/workflow-trigger";
 import { requireAuth } from "../middleware/auth";
 import { requireRoles } from "../middleware/roles";
 
@@ -124,6 +125,12 @@ router.post(
       });
 
       return created;
+    });
+
+    await dispatchWorkflowTrigger({
+      organizationId: auth.organizationId,
+      triggerType: "LEAD_CREATED",
+      triggerData: { entityType: "LEAD", entityId: lead.id, lead },
     });
 
     return res.status(201).json({ message: "Lead created successfully.", lead });
@@ -304,6 +311,12 @@ router.patch(
       });
 
       return lead;
+    });
+
+    await dispatchWorkflowTrigger({
+      organizationId: auth.organizationId,
+      triggerType: "LEAD_UPDATED",
+      triggerData: { entityType: "LEAD", entityId: updated.id, lead: updated },
     });
 
     return res.json({ message: "Lead updated successfully.", lead: updated });

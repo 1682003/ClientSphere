@@ -51,6 +51,14 @@ enum TaskPriority {
   URGENT
 }
 
+
+enum WorkflowExecutionStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
 enum AuditAction {
   CREATE
   UPDATE
@@ -78,6 +86,8 @@ model Organization {
   tasks        Task[]
   auditLogs    AuditLog[]
   importBatches ImportBatch[]
+  workflows Workflow[]
+  workflowExecutions WorkflowExecution[]
 }
 
 model User {
@@ -103,6 +113,7 @@ model User {
   activities     Activity[]
   auditLogs      AuditLog[]
   createdImportBatches ImportBatch[] @relation("ImportBatchCreator")
+  createdWorkflows Workflow[]
 
   @@unique([organizationId, email])
   @@index([organizationId, role])
@@ -380,4 +391,49 @@ model ImportRow {
 
   @@unique([batchId, rowNumber])
   @@index([batchId, status])
+}
+
+model Workflow {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  createdById    String   @db.Uuid
+  name           String
+  description    String?
+  triggerType    String
+  triggerConfig  Json?
+  actions        Json
+  isEnabled      Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User               @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  executions   WorkflowExecution[]
+
+  @@index([organizationId, isEnabled])
+  @@index([organizationId, triggerType])
+  @@index([createdById])
+}
+
+model WorkflowExecution {
+  id             String                  @id @default(uuid()) @db.Uuid
+  organizationId String                  @db.Uuid
+  workflowId     String                  @db.Uuid
+  status         WorkflowExecutionStatus @default(QUEUED)
+  triggerData    Json?
+  result         Json?
+  error          String?
+  attempts       Int                     @default(0)
+  scheduledFor   DateTime?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workflow     Workflow     @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status, createdAt])
+  @@index([workflowId, createdAt])
+  @@index([status, scheduledFor])
 }
