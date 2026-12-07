@@ -1,0 +1,232 @@
+﻿openapi: 3.1.0
+info:
+  title: ClientSphere API
+  version: 1.0.0
+  description: Multi-tenant CRM, sales pipeline and workflow automation API.
+
+servers:
+  - url: http://localhost:4201
+    description: Local development
+
+security:
+  - BearerAuth: []
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+        service:
+          type: string
+
+    Workflow:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        triggerType:
+          type: string
+          enum:
+            - MANUAL
+            - LEAD_CREATED
+            - LEAD_UPDATED
+            - OPPORTUNITY_STAGE_CHANGED
+            - TASK_OVERDUE
+            - SCHEDULED
+        triggerConfig:
+          type: object
+        actions:
+          type: array
+          items:
+            type: object
+        isEnabled:
+          type: boolean
+
+paths:
+  /health:
+    get:
+      security: []
+      summary: API liveness check
+      responses:
+        '200':
+          description: API is running
+
+  /health/ready:
+    get:
+      security: []
+      summary: Database readiness check
+      responses:
+        '200':
+          description: Database connected
+        '503':
+          description: Database unavailable
+
+  /api/v1/auth/register:
+    post:
+      security: []
+      summary: Register organization and administrator
+      responses:
+        '201':
+          description: Registration successful
+        '400':
+          description: Validation error
+
+  /api/v1/auth/login:
+    post:
+      security: []
+      summary: Authenticate user and obtain JWT
+      responses:
+        '200':
+          description: Login successful
+        '400':
+          description: Invalid input
+        '401':
+          description: Invalid credentials
+
+  /api/v1/auth/me:
+    get:
+      summary: Get authenticated user
+      responses:
+        '200':
+          description: User profile
+        '401':
+          description: Unauthorized
+
+  /api/v1/leads:
+    get:
+      summary: List organization leads
+      responses:
+        '200':
+          description: Lead collection
+        '401':
+          description: Unauthorized
+    post:
+      summary: Create lead
+      responses:
+        '201':
+          description: Lead created
+        '400':
+          description: Validation error
+
+  /api/v1/contacts:
+    get:
+      summary: List contacts
+      responses:
+        '200':
+          description: Contact collection
+    post:
+      summary: Create contact
+      responses:
+        '201':
+          description: Contact created
+
+  /api/v1/companies:
+    get:
+      summary: List companies
+      responses:
+        '200':
+          description: Company collection
+    post:
+      summary: Create company
+      responses:
+        '201':
+          description: Company created
+
+  /api/v1/workflows:
+    get:
+      summary: List organization workflows
+      responses:
+        '200':
+          description: Workflow collection
+    post:
+      summary: Create workflow
+      responses:
+        '201':
+          description: Workflow created
+        '403':
+          description: Insufficient permissions
+
+  /api/v1/workflows/{id}/execute:
+    post:
+      summary: Execute workflow
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '202':
+          description: Workflow execution queued
+        '404':
+          description: Workflow not found
+
+  /api/v1/workflows/{id}/executions:
+    get:
+      summary: List workflow executions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Workflow execution history
+
+  /api/v1/activities:
+    get:
+      summary: List activities
+      responses:
+        '200':
+          description: Activity collection
+    post:
+      summary: Create activity
+      responses:
+        '201':
+          description: Activity created
+
+  /api/v1/tasks:
+    get:
+      summary: List tasks
+      responses:
+        '200':
+          description: Task collection
+    post:
+      summary: Create task
+      responses:
+        '201':
+          description: Task created
+
+  /api/v1/dashboard:
+    get:
+      summary: Retrieve CRM dashboard analytics
+      responses:
+        '200':
+          description: Dashboard analytics
