@@ -14,7 +14,7 @@ import {
 const MAX_RESPONSE_LENGTH = 2000;
 const REQUEST_TIMEOUT_MS = 10000;
 
-async function validateDestination(rawUrl: string) {
+export async function validateDestination(rawUrl: string) {
   const url = new URL(rawUrl);
 
   if (
